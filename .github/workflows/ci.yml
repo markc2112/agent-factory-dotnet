@@ -1,0 +1,107 @@
+name: CI
+
+# Adding a database: see "Adding a database" in README.md for the service container and connection string.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet tool restore
+      - run: dotnet test --logger "trx;LogFileName=results.trx" --collect:"XPlat Code Coverage" --results-directory TestResults
+      - name: Keep test results as evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: TestResults/
+      - name: Build coverage report
+        if: always()
+        run: >-
+          dotnet reportgenerator
+          -reports:"TestResults/**/coverage.cobertura.xml"
+          -targetdir:CoverageReport
+          -reporttypes:"Html;MarkdownSummaryGithub;JsonSummary"
+          -assemblyfilters:"+App.Api"
+      - name: Show coverage on the run summary
+        if: always()
+        run: cat CoverageReport/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: CoverageReport/
+          retention-days: 30
+      - name: Comment coverage on the pull request
+        if: always() && github.event_name == 'pull_request' && hashFiles('CoverageReport/Summary.json') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COVERAGE_MINIMUM: 90
+        run: |
+          s=CoverageReport/Summary.json
+          line=$(jq '.summary.linecoverage' "$s")
+          if awk -v c="$line" -v m="$COVERAGE_MINIMUM" 'BEGIN { exit !(c >= m) }'; then result="✅ meets"; else result="❌ below"; fi
+          marker='<!-- ci-coverage-comment -->'
+          {
+            echo "$marker"
+            echo "### Code coverage"
+            echo
+            echo "| Measure | Coverage |"
+            echo "| --- | --- |"
+            echo "| Line | **${line}%** ($(jq '.summary.coveredlines' "$s") of $(jq '.summary.coverablelines' "$s") lines) |"
+            echo "| Branch | $(jq '.summary.branchcoverage' "$s")% ($(jq '.summary.coveredbranches' "$s") of $(jq '.summary.totalbranches' "$s") branches) |"
+            echo
+            echo "${result} the ${COVERAGE_MINIMUM}% line-coverage minimum. \`App.Api\` only. Full report: \`coverage-report\` artifact on [this run](${RUN_URL})."
+          } > coverage-comment.md
+          comments="repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments"
+          id=$(gh api "$comments" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"$marker\"))) | .id" | tail -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${id}" -F body=@coverage-comment.md > /dev/null
+          else
+            gh api "$comments" -F body=@coverage-comment.md > /dev/null
+          fi
+      - name: Require minimum line coverage
+        env:
+          COVERAGE_MINIMUM: 90
+        run: |
+          line=$(jq '.summary.linecoverage' CoverageReport/Summary.json)
+          echo "Line coverage: ${line}% (minimum ${COVERAGE_MINIMUM}%)"
+          if ! awk -v c="$line" -v m="$COVERAGE_MINIMUM" 'BEGIN { exit !(c >= m) }'; then
+            echo "::error::Line coverage ${line}% is below the ${COVERAGE_MINIMUM}% minimum"
+            exit 1
+          fi
+
+  secrets:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_LINUX_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Download Gitleaks
+        run: curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+      - name: Verify Gitleaks archive
+        run: echo "${GITLEAKS_LINUX_SHA256}  gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | sha256sum -c -
+      - name: Extract Gitleaks binary
+        run: tar -xzf "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks
+      - name: Scan git history with Gitleaks
+        run: ./gitleaks git --config .gitleaks.toml --redact --no-banner --exit-code 1 --verbose .
