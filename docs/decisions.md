@@ -9,7 +9,7 @@ Agreed in a Grill Me session on <!-- FILL IN: date -->. These are the input for 
 | Domain | <!-- The business rules in two or three sentences --> |
 | Stack | .NET 10 minimal API, Reqnroll + xUnit, GitHub Actions. <!-- Database? --> |
 | Agents | <!-- Which agent implements, which one reviews --> |
-| Controls | Light core. <!-- Or: light core plus the gxp/ add-on, and why --> |
+| Controls | Light core. <!-- Or: light core plus the gxp/ or manufacturing/ add-on, and why --> |
 | Done when | <!-- For example: N requirements traced to passing scenarios in CI --> |
 | Time and cost | <!-- Hours, weeks, dollars --> |
 

@@ -10,7 +10,8 @@ What you get on day one:
 - `AGENTS.md` with the light-core rules: test-first, run tests before claiming done, small batches, CI green before merge, and a person merges
 - The factory loop, which runs one task through implement, test, check and review: `factory-loop.mjs` (Node, any platform) and `factory-loop.ps1` (PowerShell), both driven by `factory.config.json`
 - The factory driver, `factory-run.mjs`, which runs a whole OpenSpec change task by task through the loop and stops for your decision at each gate: the plan, each prompt, each result and the pull request
-- `gxp/`, an optional add-on for regulated projects
+- `gxp/`, an optional add-on for FDA-regulated projects
+- `manufacturing/`, an optional add-on for manufacturing projects that work to industry standards such as ASTM or ISO 9001
 
 How the pieces fit is in `docs/software-factory.md`.
 
@@ -64,7 +65,7 @@ The template has no database, so you do not need SQL Server until you add one (s
 2. Check the tools: `dotnet test` should pass 1 of 1, and `openspec list` should show no changes.
 3. Run a Grill Me session and fill in `docs/decisions.md`.
 4. Fill in the `FILL IN` markers in `AGENTS.md` and `openspec/config.yaml`. Search the repo for `FILL IN` to find them all.
-5. For a regulated project, apply the add-on now: follow `gxp/README.md`.
+5. If an add-on applies, apply it now: follow `gxp/README.md` for an FDA-regulated project, or `manufacturing/README.md` for a manufacturing project. Use one add-on at most, and delete the other folder.
 6. Test the loop before any real work. From the repo root, with either script:
 
    ```
